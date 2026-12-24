@@ -8,7 +8,7 @@ import CircularProgress from "@mui/material/CircularProgress";
 import Paper from "@mui/material/Paper";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
-import { api, type LapList, type LapTelemetry, type Layout, type Race, type Track } from "@/lib/api";
+import { api, type LapList, type LapTelemetry, type Layout, type Race, type Session, type Track } from "@/lib/api";
 import { PlaybackClock } from "@/lib/clock";
 import CornerTable from "./CornerTable";
 import ForcesPanel from "./ForcesPanel";
@@ -40,6 +40,7 @@ export default function ReplayApp() {
   const [tracks, setTracks] = useState<Track[]>([]);
   const [trackId, setTrackId] = useState("monza");
   const [year, setYear] = useState(2025);
+  const [session, setSession] = useState<Session>("race");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -48,16 +49,18 @@ export default function ReplayApp() {
 
   return (
     <RaceView
-      key={`${trackId}-${year}`}
+      key={`${trackId}-${year}-${session}`}
       tracks={tracks}
       trackId={trackId}
       year={year}
+      session={session}
       onTrack={(id) => {
         setTrackId(id);
         const t = tracks.find((x) => x.id === id);
         if (t && !t.seasons.includes(year)) setYear(t.seasons[t.seasons.length - 1]);
       }}
       onYear={setYear}
+      onSession={setSession}
       bootError={error}
     />
   );
@@ -67,15 +70,19 @@ function RaceView({
   tracks,
   trackId,
   year,
+  session,
   onTrack,
   onYear,
+  onSession,
   bootError,
 }: {
   tracks: Track[];
   trackId: string;
   year: number;
+  session: Session;
   onTrack: (id: string) => void;
   onYear: (y: number) => void;
+  onSession: (s: Session) => void;
   bootError: string | null;
 }) {
   const [clock] = useState(() => new PlaybackClock());
@@ -86,7 +93,8 @@ function RaceView({
   const [compareChoice, setCompareChoice] = useState<number | null>(null);
   const [compareOn, setCompareOn] = useState(true);
   const compareNum = compareOn ? compareChoice : null;
-  const [compareMode, setCompareMode] = useState<CompareMode>("same");
+  // lap numbers only line up between drivers in a race
+  const [compareMode, setCompareMode] = useState<CompareMode>(session === "race" ? "same" : "best");
   const [primaryLaps, setPrimaryLaps] = useState<LapList | null>(null);
   const [compareLaps, setCompareLaps] = useState<LapList | null>(null);
   const [lap, setLap] = useState<number | null>(null);
@@ -103,12 +111,12 @@ function RaceView({
   // race + track layout; default to the winner vs the last classified finisher
   useEffect(() => {
     let alive = true;
-    Promise.all([api.race(year, trackId), api.layout(year, trackId)]).then(
+    Promise.all([api.race(year, trackId, session), api.layout(year, trackId)]).then(
       ([r, l]) => {
         if (!alive) return;
         setRace(r);
         setLayout(l);
-        const classified = r.drivers.filter((d) => !["DNF", "DNS", "DSQ"].includes(d.status));
+        const classified = r.drivers.filter((d) => !["DNF", "DNS", "DSQ", "No time"].includes(d.status));
         // optional link parameters: ?driver=VER&vs=STR|none&lap=52&t=30
         const q = new URLSearchParams(window.location.search);
         const byCode = (c: string | null) => r.drivers.find((d) => d.code === c?.toUpperCase())?.number;
@@ -131,13 +139,13 @@ function RaceView({
       alive = false;
       clock.pause();
     };
-  }, [year, trackId, clock]);
+  }, [year, trackId, session, clock]);
 
   // lap lists
   useEffect(() => {
     if (primaryNum == null) return;
     let alive = true;
-    api.laps(year, trackId, primaryNum).then(
+    api.laps(year, trackId, session, primaryNum).then(
       (l) => {
         if (!alive) return;
         setPrimaryLaps(l);
@@ -150,19 +158,19 @@ function RaceView({
     return () => {
       alive = false;
     };
-  }, [year, trackId, primaryNum]);
+  }, [year, trackId, session, primaryNum]);
 
   useEffect(() => {
     if (compareNum == null) return;
     let alive = true;
-    api.laps(year, trackId, compareNum).then(
+    api.laps(year, trackId, session, compareNum).then(
       (l) => alive && setCompareLaps(l),
       (e) => alive && setError(errorText(e)),
     );
     return () => {
       alive = false;
     };
-  }, [year, trackId, compareNum]);
+  }, [year, trackId, session, compareNum]);
 
   const compareLap = useMemo(() => {
     if (compareNum == null || !compareLaps || compareLaps.number !== compareNum) return null;
@@ -174,7 +182,7 @@ function RaceView({
   useEffect(() => {
     if (primaryNum == null || lap == null) return;
     let alive = true;
-    api.lap(year, trackId, primaryNum, lap).then(
+    api.lap(year, trackId, session, primaryNum, lap).then(
       (t) => {
         if (!alive) return;
         setPrimaryTel(t);
@@ -183,24 +191,24 @@ function RaceView({
       (e) => alive && setError(errorText(e)),
     );
     // warm the cache for the next lap
-    const next = api.lap(year, trackId, primaryNum, lap + 1);
+    const next = api.lap(year, trackId, session, primaryNum, lap + 1);
     next.catch(() => {});
     return () => {
       alive = false;
     };
-  }, [year, trackId, primaryNum, lap]);
+  }, [year, trackId, session, primaryNum, lap]);
 
   useEffect(() => {
     if (compareNum == null || compareLap == null) return;
     let alive = true;
-    api.lap(year, trackId, compareNum, compareLap).then(
+    api.lap(year, trackId, session, compareNum, compareLap).then(
       (t) => alive && setCompareTel(t),
       (e) => alive && setError(errorText(e)),
     );
     return () => {
       alive = false;
     };
-  }, [year, trackId, compareNum, compareLap]);
+  }, [year, trackId, session, compareNum, compareLap]);
 
   const drivers = race?.drivers;
   const primary: Car | null = useMemo(() => {
@@ -298,7 +306,7 @@ function RaceView({
   const primaryDriver = drivers?.find((d) => d.number === primaryNum) ?? null;
   const compareDriver = drivers?.find((d) => d.number === compareNum) ?? null;
   const loadingWhat = !layout
-    ? `Loading ${year} ${trackId} race and track. First time takes a few seconds while OpenF1 data downloads.`
+    ? `Loading ${year} ${tracks.find((t) => t.id === trackId)?.name ?? trackId} ${session} and track. First time takes a few seconds while OpenF1 data downloads.`
     : !ready
       ? `Loading telemetry${primaryDriver ? ` for ${primaryDriver.code}` : ""}${compareDriver && !compareReady ? ` and ${compareDriver.code}` : ""}…`
       : null;
@@ -311,12 +319,14 @@ function RaceView({
         tracks={tracks}
         trackId={trackId}
         year={year}
+        session={session}
         race={race}
         primaryNum={primaryNum}
         compareNum={compareNum}
         compareMode={compareMode}
         onTrack={onTrack}
         onYear={onYear}
+        onSession={onSession}
         onPrimary={(n) => changePrimary(n)}
         fastest={fastest}
         fastestActive={fastest != null && primaryNum === race?.fastest_lap?.number && lap === race?.fastest_lap?.lap}
@@ -326,7 +336,7 @@ function RaceView({
           if (on && compareChoice == null) {
             // nothing picked yet: default to the last classified finisher
             const pool = (drivers ?? []).filter(
-              (d) => d.number !== primaryNum && !["DNF", "DNS", "DSQ"].includes(d.status),
+              (d) => d.number !== primaryNum && !["DNF", "DNS", "DSQ", "No time"].includes(d.status),
             );
             const fallback = pool[pool.length - 1]?.number;
             if (fallback == null) return;

@@ -16,7 +16,7 @@ import Toolbar from "@mui/material/Toolbar";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import TimerOutlined from "@mui/icons-material/TimerOutlined";
-import type { Driver, Race, Track } from "@/lib/api";
+import type { Driver, Race, Session, Track } from "@/lib/api";
 import { fmtLap } from "@/lib/telemetry";
 
 export type CompareMode = "same" | "best";
@@ -25,6 +25,7 @@ type Props = {
   tracks: Track[];
   trackId: string;
   year: number;
+  session: Session;
   race: Race | null;
   primaryNum: number | null;
   compareNum: number | null;
@@ -36,6 +37,7 @@ type Props = {
   onFastest: () => void;
   onTrack: (id: string) => void;
   onYear: (y: number) => void;
+  onSession: (s: Session) => void;
   onPrimary: (n: number) => void;
   onCompare: (n: number | null) => void;
   onCompareMode: (m: CompareMode) => void;
@@ -54,7 +56,9 @@ export default function TopBar(props: Props) {
             Ghost Prix
           </Typography>
           <Typography variant="caption" color="text.secondary">
-            {race ? `${race.track.event} ${race.year} · ${race.total_laps} laps` : "Loading race…"}
+            {race
+              ? `${race.track.event} ${race.year} · ${race.session === "race" ? `${race.total_laps} laps` : "Qualifying"}`
+              : "Loading…"}
           </Typography>
         </Box>
 
@@ -77,6 +81,14 @@ export default function TopBar(props: Props) {
                 {y}
               </MenuItem>
             ))}
+          </Select>
+        </FormControl>
+
+        <FormControl size="small" sx={{ minWidth: 130 }}>
+          <InputLabel>Session</InputLabel>
+          <Select label="Session" value={props.session} onChange={(e) => props.onSession(e.target.value as Session)}>
+            <MenuItem value="race">Race</MenuItem>
+            <MenuItem value="qualifying">Qualifying</MenuItem>
           </Select>
         </FormControl>
 
@@ -110,7 +122,7 @@ export default function TopBar(props: Props) {
           <ToggleButton value="best">Their fastest lap</ToggleButton>
         </ToggleButtonGroup>
         {props.fastest && (
-          <Tooltip title="Quickest lap of the whole race, by any driver. Opens that driver and lap.">
+          <Tooltip title="Quickest lap of the whole session, by any driver. Opens that driver and lap.">
             <Button
               variant={props.fastestActive ? "contained" : "outlined"}
               startIcon={<TimerOutlined />}
