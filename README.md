@@ -4,41 +4,36 @@ Replay F1 race laps from the winner's and the losers' side: the car moving round
 
 Currently: Monza, 2025 and 2026 seasons, race only.
 
+## Why
+
+I race in the sim a few hours a week. I'm not a pro, and the thing I find hardest to judge is how hard I can really push: how late to brake, how much speed a corner will take, and how early to get back on the throttle. Ghost Prix lets me ride along with real F1 drivers and see those answers in the data: where they brake, how much g they carry through each corner, and where the winner's lap pulls away from the rest of the field. Then I take that back to the sim.
+
 ## Run it
 
-You need Python 3.11+ and Node 20+.
+You need Node 20+.
 
 ```bash
-# backend (port 8000)
-cd backend
-cp .env.example .env                                # then fill it in
-python -m venv .venv
-.venv/Scripts/pip install -r requirements.txt      # macOS/Linux: .venv/bin/pip
-.venv/Scripts/python -m uvicorn app.main:app --port 8000   # restart after editing backend code
-
-# frontend (port 3000)
 cd frontend
-cp .env.example .env.local                          # then fill it in
+cp .env.example .env.local     # then fill it in
 npm install
-npm run dev
+npm run dev                    # http://localhost:3000
 ```
+
+In VS Code, the Run and Debug panel has **Next.js: debug full stack** (`.vscode/launch.json`). It starts the dev server with the debugger attached and opens the app in Edge, so breakpoints work in both the API routes and the browser code. Change `debugWithEdge` to `debugWithChrome` to use Chrome.
 
 ### Configuration
 
-All URLs and the API key live in env files, which git ignores. The `.env.example` files list every setting.
+Settings live in `frontend/.env.local`, which git ignores. `frontend/.env.example` lists them all. They are used only on the server and never reach the browser.
 
-| File | Setting | What it is |
-|---|---|---|
-| `backend/.env` | `OPENF1_URL` | OpenF1 API base URL, including the version path |
-| | `MULTIVIEWER_URL` | MultiViewer circuit API base URL, including the version path |
-| | `API_KEY` | secret every request must send in the `X-API-Key` header |
-| | `CORS_ORIGINS` | optional; browser origins allowed to call the backend directly |
-| `frontend/.env.local` | `BACKEND_URL` | where the backend runs |
-| | `BACKEND_API_KEY` | same value as the backend's `API_KEY` |
+| Setting | What it is |
+|---|---|
+| `OPENF1_URL` | OpenF1 API base URL, including the version path |
+| `MULTIVIEWER_URL` | MultiViewer circuit API base URL, including the version path |
+| `CACHE_DIR` | optional; where fetched responses are cached (default `frontend/.cache/http`, or the temp directory on Vercel) |
 
-The browser never sees the key or the backend's address. It calls the frontend's own `/api/...` routes, and the Next.js server forwards them to the backend with the key (`frontend/src/app/api/[...path]/route.ts`). Requests to the backend without the right key get a 401.
+The app is a single Next.js app. The browser calls its `/api/...` routes, and those route handlers fetch from OpenF1, work out the physics on the server and return JSON.
 
-The first time a race or driver is opened, the backend downloads it from OpenF1 (a few seconds). Responses are cached in `backend/.cache/`, so later loads are instant.
+The first time a race or driver is opened, the server downloads it from OpenF1, which takes a few seconds. Responses are cached on disk, and the processed results are kept in memory, so later loads are instant.
 
 The **Fastest lap** button in the top bar opens the quickest lap of the race, whoever set it. Turn **Compare** off to watch one driver alone; it remembers who you were comparing with.
 
@@ -72,14 +67,15 @@ Phases: **full throttle** (≥ 95%), **braking**, **trail braking** (braking whi
 ## Layout
 
 ```
-backend/app/
-  main.py      FastAPI routes
-  race.py      race, layout, laps, lap telemetry; track config (TRACKS)
-  physics.py   track centre line, elevation, estimated edges, distance, g-forces, phases
-  config.py    settings from backend/.env
-  openf1.py    HTTP client with disk cache and rate limiting
 frontend/src/
-  app/api/     server-side proxy to the backend (adds the API key)
+  app/api/     route handlers, one folder per endpoint
+  server/      server-only code used by the routes:
+    race.ts      race, layout, laps, lap telemetry
+    physics.ts   track centre line, elevation, estimated edges, distance, g-forces, phases
+    numeric.ts   the numpy/scipy pieces the physics needs (periodic spline, Savitzky-Golay, ...)
+    openf1.ts    HTTP client with disk cache and rate limiting
+    tracks.ts    track config (TRACKS)
+    config.ts    settings from .env.local
   components/  ReplayApp (state), TrackMap (2D), Pov3D (three.js, lazy-loaded),
                ViewControls, InputsPanel, ForcesPanel, TraceCharts, LapTable,
                CornerTable, PlaybackBar, TopBar
@@ -90,7 +86,7 @@ API: `GET /api/tracks`, `/api/races/{year}/{track}`, `.../layout`, `.../drivers/
 
 ### Adding a track
 
-Add an entry to `TRACKS` in `backend/app/race.py`: OpenF1's `circuit_short_name`, the `circuit_key` (from OpenF1 `/sessions`), the seasons, and optional corner names.
+Add an entry to `TRACKS` in `frontend/src/server/tracks.ts`: OpenF1's `circuit_short_name`, the `circuit_key` (from OpenF1 `/sessions`), the seasons, and optional corner names.
 
 ## License
 
