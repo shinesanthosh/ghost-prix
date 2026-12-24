@@ -2,6 +2,8 @@
 
 Replay F1 race laps from the winner's and the losers' side: the car moving round the track, the driver's inputs, and the g-forces, lap by lap and driver against driver.
 
+**Live: [ghost-prix.shinesanthosh.in](https://ghost-prix.shinesanthosh.in)**
+
 Currently: Monza, 2025 and 2026 seasons, race only.
 
 ## Why
