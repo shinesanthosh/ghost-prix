@@ -38,7 +38,7 @@ The first time a race or driver is opened, the server downloads it from OpenF1, 
 
 The **Fastest lap** button in the top bar opens the quickest lap of the session, whoever set it. Turn **Compare** off to watch one driver alone; it remembers who you were comparing with.
 
-**3D POV**: switch the map card from *Eagle eye* to *3D POV* to ride along in cockpit, T-cam or chase view. The compared driver appears as a see-through car (faded out when it's right next to you), and *Racing line* paints the driven line on the road in the phase colours, so braking zones show up ahead. The view leans and dips slightly with the g-forces.
+**3D POV**: switch the map card from *Eagle eye* to *3D POV* to ride along in cockpit, T-cam or chase view. The compared driver appears as a see-through car (faded out when it's right next to you), and *Racing line* paints the driven line on the road in the phase colours, so braking zones show up ahead. The view leans and dips slightly with the g-forces. The HUD has a mini map of the circuit with both cars on it, and the driver's position: in a race it updates live as they gain or lose places during the lap; in qualifying it's where that lap ranked once it was set.
 
 **Qualifying**: switch **Session** to *Qualifying*. Out-laps are left out because they include the time spent in the garage, so the list shows flying laps and in-laps. The driver list shows how far each driver got (Q1, Q2 or Q3) and their gap in that part. Compare starts on *Their fastest lap*, because lap numbers don't line up between drivers in qualifying.
 

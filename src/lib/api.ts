@@ -96,6 +96,8 @@ export type LapTelemetry = {
   ax: number[];
   ay: number[];
   phase: number[];
+  /** running position at each sample, or null when the session has no position data */
+  position: number[] | null;
 };
 
 const cache = new Map<string, Promise<unknown>>();

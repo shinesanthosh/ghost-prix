@@ -56,6 +56,13 @@ export function timeAtDistance(lap: LapTelemetry, d: number): number {
   return (lo + f) * lap.dt;
 }
 
+/** Running position (P1, P2, ...) at time `t` of the lap, or null if unknown. */
+export function positionAt(lap: LapTelemetry, t: number): number | null {
+  if (!lap.position?.length) return null;
+  const i = Math.min(Math.max(Math.floor(t / lap.dt), 0), lap.position.length - 1);
+  return lap.position[i];
+}
+
 /** Map position (metres, y up) of a point `d` metres from the timing line. */
 export function pointAt(layout: Layout, d: number): [number, number] {
   const n = layout.x.length;
