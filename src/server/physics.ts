@@ -56,6 +56,8 @@ export class TrackLine {
   readonly length: number;
   readonly curvature: Vec; // 1/m, +ve = left turn
   readonly rotation: number;
+  /** outline points dropped as drawing noise (see the constructor) */
+  readonly removedPoints: number;
   private cos: number;
   private sin: number;
   private curvatureLookup: (d: number) => number;
@@ -69,12 +71,42 @@ export class TrackLine {
     rotationDeg: number,
     step = 2.0,
   ) {
-    let x = xDm.map((v) => v / 10);
-    let y = yDm.map((v) => v / 10);
+    let x: number[] = [];
+    let y: number[] = [];
+    xDm.forEach((v, i) => {
+      const [px, py] = [v / 10, yDm[i] / 10];
+      // some outlines repeat a point, which would give the spline a zero-length segment
+      if (x.length && Math.hypot(px - x[x.length - 1], py - y[y.length - 1]) < 0.05) return;
+      x.push(px);
+      y.push(py);
+    });
     if (Math.hypot(x[0] - x[x.length - 1], y[0] - y[y.length - 1]) < 1.0) {
       x = x.slice(0, -1);
       y = y.slice(0, -1);
     }
+    // Remove jogs in the drawing: points where the outline turns more than 40°
+    // at once. With points ~6 m apart even a hairpin turns less than that per
+    // point (Monza's tightest is 34°), so such a point is noise, and the spline
+    // would turn it into a curvature spike.
+    this.removedPoints = 0;
+    for (;;) {
+      const n = x.length;
+      let worst = -1;
+      let worstTurn = (40 * Math.PI) / 180;
+      for (let i = 0; i < n; i++) {
+        const p = (i - 1 + n) % n;
+        const q = (i + 1) % n;
+        const a1 = Math.atan2(y[i] - y[p], x[i] - x[p]);
+        const a2 = Math.atan2(y[q] - y[i], x[q] - x[i]);
+        const turn = Math.abs(((a2 - a1 + 3 * Math.PI) % (2 * Math.PI)) - Math.PI);
+        if (turn > worstTurn) [worst, worstTurn] = [i, turn];
+      }
+      if (worst < 0 || n < 10) break;
+      x.splice(worst, 1);
+      y.splice(worst, 1);
+      this.removedPoints++;
+    }
+
     const [sx, sy] = [startDm[0] / 10, startDm[1] / 10];
     const [ax, ay] = [aheadDm[0] / 10, aheadDm[1] / 10];
 

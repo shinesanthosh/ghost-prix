@@ -22,14 +22,17 @@ export type Driver = {
   points: number;
 };
 
+export type Session = "race" | "qualifying";
+
 export type Race = {
   year: number;
   track: Track;
+  session: Session;
   session_key: number;
   date: string;
   total_laps: number;
   drivers: Driver[];
-  /** quickest lap of the race across all drivers */
+  /** quickest lap of the session across all drivers */
   fastest_lap: { number: number; lap: number; time: number } | null;
 };
 
@@ -118,12 +121,15 @@ function get<T>(path: string): Promise<T> {
   return p;
 }
 
+// race is the default, so its URLs stay the same (and stay cached)
+const q = (session: Session) => (session === "race" ? "" : `?session=${session}`);
+
 export const api = {
   tracks: () => get<Track[]>("/api/tracks"),
-  race: (year: number, track: string) => get<Race>(`/api/races/${year}/${track}`),
+  race: (year: number, track: string, session: Session) => get<Race>(`/api/races/${year}/${track}${q(session)}`),
   layout: (year: number, track: string) => get<Layout>(`/api/races/${year}/${track}/layout`),
-  laps: (year: number, track: string, driver: number) =>
-    get<LapList>(`/api/races/${year}/${track}/drivers/${driver}/laps`),
-  lap: (year: number, track: string, driver: number, lap: number) =>
-    get<LapTelemetry>(`/api/races/${year}/${track}/drivers/${driver}/laps/${lap}`),
+  laps: (year: number, track: string, session: Session, driver: number) =>
+    get<LapList>(`/api/races/${year}/${track}/drivers/${driver}/laps${q(session)}`),
+  lap: (year: number, track: string, session: Session, driver: number, lap: number) =>
+    get<LapTelemetry>(`/api/races/${year}/${track}/drivers/${driver}/laps/${lap}${q(session)}`),
 };

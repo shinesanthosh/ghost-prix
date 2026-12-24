@@ -2,7 +2,9 @@
 
 Replay F1 race laps from the winner's and the losers' side: the car moving round the track, the driver's inputs, and the g-forces, lap by lap and driver against driver.
 
-Currently: Monza, 2025 and 2026 seasons, race only.
+**Live: [ghost-prix.shinesanthosh.in](https://ghost-prix.shinesanthosh.in)**
+
+Currently: Monza, the Red Bull Ring and Yas Marina, 2023 to 2026, race and qualifying. OpenF1's data starts with the 2023 season.
 
 ## Why
 
@@ -34,9 +36,11 @@ The app is a single Next.js app. The browser calls its `/api/...` routes, and th
 
 The first time a race or driver is opened, the server downloads it from OpenF1, which takes a few seconds. Responses are cached on disk, and the processed results are kept in memory, so later loads are instant.
 
-The **Fastest lap** button in the top bar opens the quickest lap of the race, whoever set it. Turn **Compare** off to watch one driver alone; it remembers who you were comparing with.
+The **Fastest lap** button in the top bar opens the quickest lap of the session, whoever set it. Turn **Compare** off to watch one driver alone; it remembers who you were comparing with.
 
 **3D POV**: switch the map card from *Eagle eye* to *3D POV* to ride along in cockpit, T-cam or chase view. The compared driver appears as a see-through car (faded out when it's right next to you), and *Racing line* paints the driven line on the road in the phase colours, so braking zones show up ahead. The view leans and dips slightly with the g-forces.
+
+**Qualifying**: switch **Session** to *Qualifying*. Out-laps are left out because they include the time spent in the garage, so the list shows flying laps and in-laps. The driver list shows how far each driver got (Q1, Q2 or Q3) and their gap in that part. Compare starts on *Their fastest lap*, because lap numbers don't line up between drivers in qualifying.
 
 Links can open a view directly: `/?driver=VER&vs=NOR&lap=30&t=10` (`vs=none` for no comparison; add `view=3d`, `cam=cockpit|tcam|chase` and `line=1` for the 3D view).
 
@@ -59,7 +63,9 @@ FastF1 was the first choice, but from version 3.10 it needs an F1TV subscription
 
 The car is drawn on the track centre line at the distance it has covered (speed integrated over time), which gives smooth motion that 4 Hz positions can't. Every driver therefore follows the same line on the map.
 
-For the 3D view, elevation comes from the position data (about 12 m of height change at Monza). The official outline is the line cars actually drive, within about half a metre, not the middle of the road, so the **track edges in 3D are estimated**: the road is placed so the line runs wide on entry, clips the apex and runs wide on exit. Kerbs, barriers and floodlights are generic scenery, not a model of the real circuit. With only 4 Hz speed data, braking peaks read low (about −4 g against a real −5 g).
+For the 3D view, elevation comes from the position data (about 12 m of height change at Monza, 63 m at the Red Bull Ring). At Monza the official outline is the line cars actually drive, within about a metre, not the middle of the road, so the **track edges in 3D are estimated**: the road is placed so the line runs wide on entry, clips the apex and runs wide on exit. Kerbs, barriers and floodlights are generic scenery, not a model of the real circuit. With only 4 Hz speed data, braking peaks read low (about −4 g against a real −5 g).
+
+**Where cornering g reads high.** Cornering g comes from the curvature of the official outline, so it's only as good as the outline's match to the line the cars drive. At Monza they stay within about a metre of it. At the Red Bull Ring they mostly do too, but run up to 4 m wide through T9 and T10. At Yas Marina they're up to 9 m away at T1, T2, T7 and T16. Where the outline is tighter than the driven line, cornering g reads high, sometimes up to the 6.5 g limit the app caps it at. Some outlines also have small jogs in the drawing; points where the outline turns more than 40° at once are dropped before fitting (Monza has none).
 
 Phases: **full throttle** (≥ 95%), **braking**, **trail braking** (braking while cornering above 1.2 g), **part throttle** (20–95%), **coasting** (off both pedals).
 
@@ -85,7 +91,7 @@ API: `GET /api/tracks`, `/api/races/{year}/{track}`, `.../layout`, `.../drivers/
 
 ### Adding a track
 
-Add an entry to `TRACKS` in `src/server/tracks.ts`: OpenF1's `circuit_short_name`, the `circuit_key` (from OpenF1 `/sessions`), the seasons, and optional corner names.
+Add an entry to `TRACKS` in `src/server/tracks.ts`: OpenF1's `circuit_short_name`, the `circuit_key` (from OpenF1 `/sessions`), the seasons, and optional corner names. Then check the cornering g looks sensible: the app drops jogs in the outline, but it can't correct an outline that's far from where the cars drive.
 
 ## License
 

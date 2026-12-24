@@ -2,8 +2,8 @@ import "server-only";
 
 /** Race data service: OpenF1 rows -> the shapes the app needs. */
 
-import { notFound } from "./errors";
-import { median, npRound, roundAll } from "./numeric";
+import { badRequest, notFound } from "./errors";
+import { median, npRound, percentile, roundAll } from "./numeric";
 import { multiviewer, openf1, type Row } from "./openf1";
 import { type CarSeries, NoCarData, type LapChannels, TrackLine, distanceAtTime, lapChannels } from "./physics";
 import { TRACKS, type TrackConfig } from "./tracks";
@@ -26,17 +26,44 @@ const utc = (t: number) => new Date(Math.floor(t) * 1000).toISOString().slice(0,
 
 type LapWindow = { lap: number; start: number; end: number; row: Row };
 
+export type SessionKind = "race" | "qualifying";
+export const SESSION_KINDS: SessionKind[] = ["race", "qualifying"];
+const SESSION_NAME: Record<SessionKind, string> = { race: "Race", qualifying: "Qualifying" };
+
+/** The `session` query parameter: race when absent. */
+export function sessionKind(value: string | null): SessionKind {
+  if (value == null || value === "") return "race";
+  if ((SESSION_KINDS as string[]).includes(value)) return value as SessionKind;
+  throw badRequest(`session must be one of: ${SESSION_KINDS.join(", ")}`);
+}
+
 export type Layout = { line: TrackLine; payload: Record<string, unknown> };
 
-/** Quickest timed lap of the race across all drivers (lap 1 and out-laps excluded). */
-function fastestLap(laps: Row[]) {
+/** Quickest timed lap of the session across all drivers (lap 1 and out-laps excluded). */
+function fastestLap(laps: Row[], kind: SessionKind) {
   let timed = laps.filter((r) => num(r, "lap_duration") && (num(r, "lap_number") ?? 0) > 1 && !r.is_pit_out_lap);
   if (!timed.length) return null;
-  // guard against a broken timing row producing an impossibly short lap
-  const med = median(timed.map((r) => num(r, "lap_duration")!));
-  timed = timed.filter((r) => num(r, "lap_duration")! > 0.9 * med);
+  // Guard against a broken timing row producing an impossibly short lap. A
+  // race is mostly racing laps, so its median is a typical lap; qualifying is
+  // mostly slow in- and out-laps, so a typical flying lap sits lower down.
+  const times = timed.map((r) => num(r, "lap_duration")!);
+  const typical = kind === "race" ? median(times) : percentile(times, 10);
+  timed = timed.filter((r) => num(r, "lap_duration")! > 0.9 * typical);
   const best = timed.reduce((a, b) => (num(b, "lap_duration")! < num(a, "lap_duration")! ? b : a));
   return { number: best.driver_number, lap: best.lap_number, time: best.lap_duration };
+}
+
+/** "Pole", or the last part of qualifying reached and the gap to its quickest time. */
+function qualifyingStatus(r: Row): string {
+  if (r.dsq) return "DSQ";
+  if (r.dns) return "DNS";
+  if (num(r, "position") === 1) return "Pole";
+  const times = Array.isArray(r.duration) ? (r.duration as (number | null)[]) : [];
+  const gaps = Array.isArray(r.gap_to_leader) ? (r.gap_to_leader as (number | string | null)[]) : [];
+  const last = times.findLastIndex((t) => typeof t === "number");
+  if (last < 0) return "No time";
+  const gap = gaps[last];
+  return `Q${last + 1} ${typeof gap === "number" ? `+${gap.toFixed(3)}s` : (gap ?? "")}`.trim();
 }
 
 // ------------------------------------------------------------------ service
@@ -65,31 +92,32 @@ class RaceService {
     return info;
   }
 
-  session(year: number, track: string): Promise<Row> {
+  session(year: number, track: string, kind: SessionKind = "race"): Promise<Row> {
     const info = this.track(track, year);
-    return this.once(`session|${year}|${track}`, async () => {
-      const rows = (
-        await openf1("sessions", `year=${year}&circuit_short_name=${info.circuit_short_name}&session_name=Race`)
-      ).filter((r) => !r.is_cancelled);
-      if (!rows.length) throw notFound(`no race session for ${track} ${year}`);
+    return this.once(`session|${year}|${track}|${kind}`, async () => {
+      const query =
+        `year=${year}&circuit_short_name=${encodeURIComponent(info.circuit_short_name)}` +
+        `&session_name=${SESSION_NAME[kind]}`;
+      const rows = (await openf1("sessions", query)).filter((r) => !r.is_cancelled);
+      if (!rows.length) throw notFound(`no ${kind} session for ${track} ${year}`);
       return rows[0];
     });
   }
 
-  private async rows(endpoint: string, year: number, track: string): Promise<Row[]> {
-    const sk = (await this.session(year, track)).session_key;
-    return this.once(`${endpoint}|${year}|${track}`, () => openf1(endpoint, `session_key=${sk}`));
+  private async rows(endpoint: string, year: number, track: string, kind: SessionKind = "race"): Promise<Row[]> {
+    const sk = (await this.session(year, track, kind)).session_key;
+    return this.once(`${endpoint}|${year}|${track}|${kind}`, () => openf1(endpoint, `session_key=${sk}`));
   }
 
   // ---------------------------------------------------------------- race
-  async race(year: number, track: string) {
+  async race(year: number, track: string, kind: SessionKind = "race") {
     const info = this.track(track, year);
-    const session = await this.session(year, track);
+    const session = await this.session(year, track, kind);
     const [drivers, results, stints, lapRows] = await Promise.all([
-      this.rows("drivers", year, track),
-      this.rows("session_result", year, track),
-      this.rows("stints", year, track),
-      this.rows("laps", year, track),
+      this.rows("drivers", year, track, kind),
+      this.rows("session_result", year, track, kind),
+      this.rows("stints", year, track, kind),
+      this.rows("laps", year, track, kind),
     ]);
     const byNum = new Map(drivers.map((d) => [d.driver_number, d]));
     const leaderLaps = Math.max(0, ...results.map((r) => num(r, "number_of_laps") ?? 0));
@@ -103,7 +131,8 @@ class RaceService {
       const d = byNum.get(r.driver_number) ?? {};
       const laps = num(r, "number_of_laps") ?? 0;
       let status: string;
-      if (r.dsq) status = "DSQ";
+      if (kind === "qualifying") status = qualifyingStatus(r);
+      else if (r.dsq) status = "DSQ";
       else if (r.dns) status = "DNS";
       else if (r.dnf) status = "DNF";
       else if (laps < leaderLaps) {
@@ -130,18 +159,22 @@ class RaceService {
     return {
       year,
       track: info,
+      session: kind,
       session_key: session.session_key,
       date: session.date_start,
       total_laps: leaderLaps,
       drivers: out,
       has_stints: stints.length > 0,
-      fastest_lap: fastestLap(lapRows),
+      fastest_lap: fastestLap(lapRows, kind),
     };
   }
 
-  private async windows(year: number, track: string, number: number): Promise<LapWindow[]> {
-    const rows = (await this.rows("laps", year, track))
+  private async windows(year: number, track: string, number: number, kind: SessionKind = "race"): Promise<LapWindow[]> {
+    const rows = (await this.rows("laps", year, track, kind))
       .filter((r) => r.driver_number === number)
+      // In qualifying, out-laps include the time spent in the garage (often
+      // several minutes), so only flying laps and in-laps are kept.
+      .filter((r) => kind === "race" || (num(r, "lap_duration") && !r.is_pit_out_lap))
       .sort((a, b) => num(a, "lap_number")! - num(b, "lap_number")!);
     const wins: LapWindow[] = [];
     rows.forEach((r, i) => {
@@ -157,16 +190,16 @@ class RaceService {
     return wins;
   }
 
-  private async pitLaps(year: number, track: string, number: number): Promise<Set<number>> {
-    const pits = await this.rows("pit", year, track);
+  private async pitLaps(year: number, track: string, number: number, kind: SessionKind = "race"): Promise<Set<number>> {
+    const pits = await this.rows("pit", year, track, kind);
     return new Set(pits.filter((p) => p.driver_number === number).map((p) => num(p, "lap_number")!));
   }
 
-  async laps(year: number, track: string, number: number) {
-    const wins = await this.windows(year, track, number);
+  async laps(year: number, track: string, number: number, kind: SessionKind = "race") {
+    const wins = await this.windows(year, track, number, kind);
     if (!wins.length) throw notFound(`no laps for driver ${number}`);
-    const stints = (await this.rows("stints", year, track)).filter((s) => s.driver_number === number);
-    const pits = await this.pitLaps(year, track, number);
+    const stints = (await this.rows("stints", year, track, kind)).filter((s) => s.driver_number === number);
+    const pits = await this.pitLaps(year, track, number, kind);
     const layout = await this.layout(year, track);
 
     const stintFor = (lap: number): [unknown, number | null] => {
@@ -200,9 +233,9 @@ class RaceService {
   }
 
   // ------------------------------------------------------------- telemetry
-  car(year: number, track: string, number: number): Promise<CarSeries> {
-    return this.once(`car|${year}|${track}|${number}`, async () => {
-      const sk = (await this.session(year, track)).session_key;
+  car(year: number, track: string, number: number, kind: SessionKind = "race"): Promise<CarSeries> {
+    return this.once(`car|${year}|${track}|${number}|${kind}`, async () => {
+      const sk = (await this.session(year, track, kind)).session_key;
       const rows = await openf1("car_data", `session_key=${sk}&driver_number=${number}`);
       if (!rows.length) throw notFound(`no car data for driver ${number}`);
       rows.sort((a, b) => (String(a.date) < String(b.date) ? -1 : String(a.date) > String(b.date) ? 1 : 0));
@@ -220,11 +253,18 @@ class RaceService {
     });
   }
 
-  lap(year: number, track: string, number: number, lap: number): Promise<{ number: number; lap: number } & LapChannels> {
-    return this.once(`lap|${year}|${track}|${number}|${lap}`, async () => {
-      const w = (await this.windows(year, track, number)).find((x) => x.lap === lap);
+  lap(
+    year: number,
+    track: string,
+    number: number,
+    lap: number,
+    kind: SessionKind = "race",
+  ): Promise<{ number: number; lap: number } & LapChannels> {
+    return this.once(`lap|${year}|${track}|${number}|${lap}|${kind}`, async () => {
+      const w = (await this.windows(year, track, number, kind)).find((x) => x.lap === lap);
       if (!w) throw notFound(`driver ${number} has no lap ${lap}`);
-      const [layout, car] = await Promise.all([this.layout(year, track), this.car(year, track, number)]);
+      // the layout is per track and season: always built from the race
+      const [layout, car] = await Promise.all([this.layout(year, track), this.car(year, track, number, kind)]);
       try {
         return { number, lap, ...lapChannels(car, w.start, w.end, layout.line) };
       } catch (err) {
