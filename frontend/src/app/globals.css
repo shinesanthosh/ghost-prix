@@ -1,0 +1,14 @@
+html,
+body {
+  background: #000;
+  color-scheme: dark;
+}
+
+/* numbers that change while the replay runs: keep digits from jumping */
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+canvas {
+  display: block;
+}
