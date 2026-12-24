@@ -5,8 +5,7 @@
       "name": "Next.js: debug full stack",
       "type": "node",
       "request": "launch",
-      "cwd": "${workspaceFolder}/frontend",
-      "program": "${workspaceFolder}/frontend/node_modules/next/dist/bin/next",
+      "program": "${workspaceFolder}/node_modules/next/dist/bin/next",
       "args": ["dev"],
       "runtimeArgs": ["--inspect"],
       "skipFiles": ["<node_internals>/**"],
@@ -15,14 +14,13 @@
         "killOnServerStop": true,
         "pattern": "- Local:.+(https?://.+)",
         "uriFormat": "%s",
-        "webRoot": "${workspaceFolder}/frontend"
+        "webRoot": "${workspaceFolder}"
       }
     },
     {
       "name": "Next.js: debug server-side",
       "type": "node-terminal",
       "request": "launch",
-      "cwd": "${workspaceFolder}/frontend",
       "command": "npm run dev -- --inspect"
     },
     {
@@ -30,7 +28,7 @@
       "type": "msedge",
       "request": "launch",
       "url": "http://localhost:3000",
-      "webRoot": "${workspaceFolder}/frontend"
+      "webRoot": "${workspaceFolder}"
     }
   ]
 }
