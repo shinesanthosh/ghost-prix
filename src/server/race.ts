@@ -5,7 +5,7 @@ import "server-only";
 import { badRequest, notFound } from "./errors";
 import { median, npRound, percentile, roundAll } from "./numeric";
 import { multiviewer, openf1, type Row } from "./openf1";
-import { type CarSeries, NoCarData, type LapChannels, TrackLine, distanceAtTime, lapChannels } from "./physics";
+import { type CarSeries, DT, NoCarData, type LapChannels, TrackLine, distanceAtTime, lapChannels } from "./physics";
 import { TRACKS, type TrackConfig } from "./tracks";
 
 // ------------------------------------------------------------------ helpers
@@ -51,6 +51,22 @@ function fastestLap(laps: Row[], kind: SessionKind) {
   timed = timed.filter((r) => num(r, "lap_duration")! > 0.9 * typical);
   const best = timed.reduce((a, b) => (num(b, "lap_duration")! < num(a, "lap_duration")! ? b : a));
   return { number: best.driver_number, lap: best.lap_number, time: best.lap_duration };
+}
+
+/**
+ * Running position at each sample of a lap (DT apart from `start`), from the
+ * times it changed. Before the first change, the first known position.
+ */
+function positionSeries(changes: { t: number; position: number }[], start: number, n: number): number[] | null {
+  if (!changes.length) return null;
+  const out: number[] = [];
+  let j = 0;
+  for (let k = 0; k < n; k++) {
+    const t = start + k * DT;
+    while (j + 1 < changes.length && changes[j + 1].t <= t) j++;
+    out.push(changes[j].position);
+  }
+  return out;
 }
 
 /** "Pole", or the last part of qualifying reached and the gap to its quickest time. */
@@ -259,19 +275,38 @@ class RaceService {
     number: number,
     lap: number,
     kind: SessionKind = "race",
-  ): Promise<{ number: number; lap: number } & LapChannels> {
+  ): Promise<{ number: number; lap: number; position: number[] | null } & LapChannels> {
     return this.once(`lap|${year}|${track}|${number}|${lap}|${kind}`, async () => {
       const w = (await this.windows(year, track, number, kind)).find((x) => x.lap === lap);
       if (!w) throw notFound(`driver ${number} has no lap ${lap}`);
       // the layout is per track and season: always built from the race
-      const [layout, car] = await Promise.all([this.layout(year, track), this.car(year, track, number, kind)]);
+      const [layout, car, positions] = await Promise.all([
+        this.layout(year, track),
+        this.car(year, track, number, kind),
+        this.positions(year, track, number, kind),
+      ]);
       try {
-        return { number, lap, ...lapChannels(car, w.start, w.end, layout.line) };
+        const ch = lapChannels(car, w.start, w.end, layout.line);
+        const n = ch.distance.length;
+        // Race: the live running position. Qualifying: where this lap ranked once
+        // set (timing updates at the line), held for the whole lap, because the
+        // provisional order changes under a driver as others finish their laps.
+        const ranked = kind === "race" ? null : positionSeries(positions, w.end + 2, 1);
+        const position = kind === "race" ? positionSeries(positions, w.start, n) : ranked && Array(n).fill(ranked[0]);
+        return { number, lap, ...ch, position };
       } catch (err) {
         if (err instanceof NoCarData) throw notFound(err.message);
         throw err;
       }
     });
+  }
+
+  /** The driver's running position over the session: when it changed, and to what. */
+  private async positions(year: number, track: string, number: number, kind: SessionKind) {
+    return (await this.rows("position", year, track, kind))
+      .filter((r) => r.driver_number === number && num(r, "position"))
+      .map((r) => ({ t: ts(str(r, "date"))!, position: num(r, "position")! }))
+      .sort((a, b) => a.t - b.t);
   }
 
   // ---------------------------------------------------------------- layout

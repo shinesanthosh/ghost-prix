@@ -8,7 +8,8 @@ import Typography from "@mui/material/Typography";
 import type { Layout } from "@/lib/api";
 import { useSize } from "@/lib/canvas";
 import { useFrame, useThrottledTime, type PlaybackClock } from "@/lib/clock";
-import { COLORS, PHASES, fmtClock, fmtGap, sampleAt, timeAtDistance } from "@/lib/telemetry";
+import { COLORS, PHASES, fmtClock, fmtGap, positionAt, sampleAt, timeAtDistance } from "@/lib/telemetry";
+import MiniMap from "./MiniMap";
 import type { Car } from "./TrackMap";
 
 export type CamMode = "cockpit" | "tcam" | "chase";
@@ -20,6 +21,8 @@ type Props = {
   compare: Car | null;
   cam: CamMode;
   showLine: boolean;
+  /** number of cars in the session, for "P3 / 20" */
+  fieldSize?: number;
 };
 
 const SKY = 0x030405;
@@ -482,7 +485,7 @@ type World = {
   ghost: THREE.Group | null;
 };
 
-export default function Pov3D({ layout, clock, primary, compare, cam, showLine }: Props) {
+export default function Pov3D({ layout, clock, primary, compare, cam, showLine, fieldSize }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const world = useRef<World | null>(null);
@@ -658,18 +661,33 @@ export default function Pov3D({ layout, clock, primary, compare, cam, showLine }
   return (
     <Box ref={wrapRef} sx={{ position: "absolute", inset: 0 }}>
       <canvas ref={canvasRef} style={{ width: "100%", height: "100%" }} />
-      <Hud clock={clock} primary={primary} compare={compare} />
+      <Hud layout={layout} clock={clock} primary={primary} compare={compare} fieldSize={fieldSize} />
     </Box>
   );
 }
 
 // ------------------------------------------------------------------------ HUD
 
-function Hud({ clock, primary, compare }: { clock: PlaybackClock; primary: Car | null; compare: Car | null }) {
+function Hud({
+  layout,
+  clock,
+  primary,
+  compare,
+  fieldSize,
+}: {
+  layout: Layout;
+  clock: PlaybackClock;
+  primary: Car | null;
+  compare: Car | null;
+  fieldSize?: number;
+}) {
   const t = useThrottledTime(clock, 20);
   if (!primary) return null;
   const s = sampleAt(primary.tel, t);
-  const gap = compare && t <= compare.tel.duration ? t - timeAtDistance(compare.tel, s.distance) : null;
+  const inCompareLap = compare != null && t <= compare.tel.duration;
+  const gap = compare && inCompareLap ? t - timeAtDistance(compare.tel, s.distance) : null;
+  const pos = positionAt(primary.tel, t);
+  const comparePos = compare && inCompareLap ? positionAt(compare.tel, t) : null;
   const phase = PHASES[s.phase];
   const brakeFill = s.brake ? Math.max(8, (Math.max(0, -s.ax) / 5) * 100) : 0;
 
@@ -679,17 +697,43 @@ function Hud({ clock, primary, compare }: { clock: PlaybackClock; primary: Car |
         <Typography variant="overline" component="div">
           {primary.driver.code} · Lap {primary.tel.lap}
         </Typography>
-        <Typography variant="h4" className="num">
-          {fmtClock(t)}
-        </Typography>
+        <Stack direction="row" spacing={2} sx={{ alignItems: "baseline" }}>
+          {pos != null && (
+            <Typography variant="h4" className="num" aria-label={`Position ${pos}`}>
+              P{pos}
+              {fieldSize ? (
+                <Typography component="span" variant="body2" color="text.secondary" className="num">
+                  {" "}
+                  / {fieldSize}
+                </Typography>
+              ) : null}
+            </Typography>
+          )}
+          <Typography variant="h4" className="num">
+            {fmtClock(t)}
+          </Typography>
+        </Stack>
         {compare && (
           <Typography variant="h6" className="num" sx={{ mt: 0.5 }}>
             {gap == null ? "—" : `${fmtGap(gap)} s`}{" "}
             <Typography component="span" variant="body2" color="text.secondary">
               to {compare.driver.code}
+              {comparePos != null ? ` · P${comparePos}` : ""}
             </Typography>
           </Typography>
         )}
+      </Box>
+      <Box
+        sx={{
+          position: "absolute",
+          bottom: 16,
+          right: 16,
+          borderRadius: 1,
+          bgcolor: "rgba(0,0,0,0.6)",
+          pointerEvents: "none",
+        }}
+      >
+        <MiniMap layout={layout} clock={clock} primary={primary} compare={compare} />
       </Box>
       <Stack
         direction="row"

@@ -372,7 +372,15 @@ function RaceView({
           >
             {layout && view === "map" && <TrackMap layout={layout} clock={clock} primary={primary} compare={compare} />}
             {layout && view === "3d" && (
-              <Pov3D layout={layout} clock={clock} primary={primary} compare={compare} cam={cam} showLine={showLine} />
+              <Pov3D
+                layout={layout}
+                clock={clock}
+                primary={primary}
+                compare={compare}
+                cam={cam}
+                showLine={showLine}
+                fieldSize={race?.drivers.length}
+              />
             )}
             <ViewControls
               view={view}
