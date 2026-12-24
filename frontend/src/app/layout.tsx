@@ -10,7 +10,7 @@ const roboto = Roboto({
 });
 
 export const metadata: Metadata = {
-  title: "Telemetry Replay",
+  title: "Ghost Prix",
   description: "Replay F1 race laps: track position, driver inputs and g-forces.",
 };
 

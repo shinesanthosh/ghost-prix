@@ -51,7 +51,7 @@ export default function TopBar(props: Props) {
       <Toolbar sx={{ gap: 2, flexWrap: "wrap", py: 1.5 }}>
         <Box sx={{ mr: 2, minWidth: 180 }}>
           <Typography variant="h6" component="h1" sx={{ lineHeight: 1.2 }}>
-            Telemetry Replay
+            Ghost Prix
           </Typography>
           <Typography variant="caption" color="text.secondary">
             {race ? `${race.track.event} ${race.year} · ${race.total_laps} laps` : "Loading race…"}

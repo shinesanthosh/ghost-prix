@@ -1,4 +1,4 @@
-# Telemetry Replay
+# Ghost Prix
 
 Replay F1 race laps from the winner's and the losers' side: the car moving round the track, the driver's inputs, and the g-forces, lap by lap and driver against driver.
 
@@ -91,3 +91,9 @@ API: `GET /api/tracks`, `/api/races/{year}/{track}`, `.../layout`, `.../drivers/
 ### Adding a track
 
 Add an entry to `TRACKS` in `backend/app/race.py`: OpenF1's `circuit_short_name`, the `circuit_key` (from OpenF1 `/sessions`), the seasons, and optional corner names.
+
+## License
+
+Code: © 2026 Shine Santhosh, licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). You're free to use, study, change and share it for personal, hobby, educational and research purposes. For commercial use, please get in touch first. The license covers this project's code only, not the race data, which is fetched from OpenF1 when the app runs and is never stored in this repository.
+
+Ghost Prix is an unofficial project and is not associated in any way with the Formula 1 companies. F1, FORMULA ONE, FORMULA 1, FIA FORMULA ONE WORLD CHAMPIONSHIP, GRAND PRIX and related marks are trademarks of Formula One Licensing B.V.
