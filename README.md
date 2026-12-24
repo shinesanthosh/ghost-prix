@@ -13,7 +13,6 @@ I race in the sim a few hours a week. I'm not a pro, and the thing I find hardes
 You need Node 20+.
 
 ```bash
-cd frontend
 cp .env.example .env.local     # then fill it in
 npm install
 npm run dev                    # http://localhost:3000
@@ -23,13 +22,13 @@ In VS Code, the Run and Debug panel has **Next.js: debug full stack** (`.vscode/
 
 ### Configuration
 
-Settings live in `frontend/.env.local`, which git ignores. `frontend/.env.example` lists them all. They are used only on the server and never reach the browser.
+Settings live in `.env.local`, which git ignores. `.env.example` lists them all. They are used only on the server and never reach the browser.
 
 | Setting | What it is |
 |---|---|
 | `OPENF1_URL` | OpenF1 API base URL, including the version path |
 | `MULTIVIEWER_URL` | MultiViewer circuit API base URL, including the version path |
-| `CACHE_DIR` | optional; where fetched responses are cached (default `frontend/.cache/http`, or the temp directory on Vercel) |
+| `CACHE_DIR` | optional; where fetched responses are cached (default `.cache/http`, or the temp directory on Vercel) |
 
 The app is a single Next.js app. The browser calls its `/api/...` routes, and those route handlers fetch from OpenF1, work out the physics on the server and return JSON.
 
@@ -67,7 +66,7 @@ Phases: **full throttle** (≥ 95%), **braking**, **trail braking** (braking whi
 ## Layout
 
 ```
-frontend/src/
+src/
   app/api/     route handlers, one folder per endpoint
   server/      server-only code used by the routes:
     race.ts      race, layout, laps, lap telemetry
@@ -86,7 +85,7 @@ API: `GET /api/tracks`, `/api/races/{year}/{track}`, `.../layout`, `.../drivers/
 
 ### Adding a track
 
-Add an entry to `TRACKS` in `frontend/src/server/tracks.ts`: OpenF1's `circuit_short_name`, the `circuit_key` (from OpenF1 `/sessions`), the seasons, and optional corner names.
+Add an entry to `TRACKS` in `src/server/tracks.ts`: OpenF1's `circuit_short_name`, the `circuit_key` (from OpenF1 `/sessions`), the seasons, and optional corner names.
 
 ## License
 
