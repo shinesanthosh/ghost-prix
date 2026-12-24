@@ -19,6 +19,7 @@ TRACKS: dict[str, dict[str, Any]] = {
         "circuit_short_name": "Monza",
         "circuit_key": 39,
         "seasons": [2025, 2026],
+        "width": 12.0,  # metres, used for the 3D view
         "corner_names": {
             1: "Rettifilo", 2: "Rettifilo", 3: "Curva Grande", 4: "Roggia", 5: "Roggia",
             6: "Lesmo 1", 7: "Lesmo 2", 8: "Ascari", 9: "Ascari", 10: "Ascari", 11: "Parabolica",
@@ -253,11 +254,12 @@ class RaceService:
                      and not w.row.get("is_pit_out_lap") and w.lap not in pits]
             ref = min(clean, key=lambda w: w.end - w.start)
 
-            # where the timing line is, and which way the cars go
+            # the reference lap's positions: where the timing line is, which way
+            # the cars go, and the track's elevation
             loc = await self.http.openf1(
                 "location",
                 f"session_key={session['session_key']}&driver_number={winner}"
-                f"&date>={_utc(ref.start - 2)}&date<={_utc(ref.start + 6)}",
+                f"&date>={_utc(ref.start - 2)}&date<={_utc(ref.end + 2)}",
             )
             if len(loc) < 4:
                 raise NotFound("no position data to locate the timing line")
@@ -267,6 +269,10 @@ class RaceService:
             start = (np.interp(ref.start, lt, lx), np.interp(ref.start, lt, ly))
             ahead = (np.interp(ref.start + 3, lt, lx), np.interp(ref.start + 3, lt, ly))
             line = TrackLine(circuit["x"], circuit["y"], start, ahead, circuit.get("rotation", 0))
+            lz = np.array([r["z"] for r in loc], float)
+            in_lap = (lt >= ref.start) & (lt <= ref.end)
+            elevation = line.elevation(lx[in_lap] / 10, ly[in_lap] / 10, lz[in_lap] / 10)
+            width = float(info.get("width", 12.0))
 
             car = await self.car(year, track, winner)
             s1, s2 = ref.row.get("duration_sector_1"), ref.row.get("duration_sector_2")
@@ -293,6 +299,9 @@ class RaceService:
                 "step": round(line.length / len(line.x), 4),
                 "x": np.round(rx, 1).tolist(),
                 "y": np.round(ry, 1).tolist(),
+                "z": np.round(elevation, 2).tolist(),
+                "width": width,
+                "centre": np.round(line.centre_offsets(width), 2).tolist(),
                 "corners": corners,
                 "sectors": sectors,
                 "reference": {"driver": winner, "lap": ref.lap},

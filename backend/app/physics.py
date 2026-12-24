@@ -84,6 +84,34 @@ class TrackLine:
         i = int(np.argmin(np.hypot(self.x - x_m, self.y - y_m)))
         return float(self.d[i])
 
+    def _smooth(self, values: np.ndarray, metres: float) -> np.ndarray:
+        """Periodic moving average over `metres` of track."""
+        n = max(1, int(metres / (self.length / len(values))))
+        pad = np.concatenate([values[-n:], values, values[:n]])
+        return np.convolve(pad, np.ones(n) / n, mode="same")[n:-n]
+
+    def elevation(self, xs_m, ys_m, zs_m) -> np.ndarray:
+        """Height of every centre-line point (m, lowest = 0) from position samples."""
+        d = np.array([self.distance_of(x, y) for x, y in zip(xs_m, ys_m)])
+        order = np.argsort(d)
+        z = np.interp(self.d, d[order], np.asarray(zs_m)[order], period=self.length)
+        z = self._smooth(z, 80)
+        return z - z.min()
+
+    def centre_offsets(self, width: float) -> np.ndarray:
+        """Estimated offset of the track's middle from the driven line (m, +ve = left).
+
+        The circuit outline is the line the cars drive, not the middle of the
+        road. Real cars run wide on entry, clip the apex and run wide on exit,
+        so the road's middle sits towards the inside before a corner and
+        towards the outside at the apex: approximated from short-range minus
+        long-range curvature.
+        """
+        diff = self._smooth(self.curvature, 40) - self._smooth(self.curvature, 300)
+        scale = float(np.percentile(np.abs(diff), 90)) or 1e-6
+        centre = -(width / 2 - 1.0) * np.tanh(diff / scale)
+        return self._smooth(centre, 30)
+
     def curvature_at(self, dist):
         return np.interp(np.mod(dist, self.length), self.d, self.curvature, period=self.length)
 

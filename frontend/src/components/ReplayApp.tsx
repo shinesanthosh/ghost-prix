@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import CircularProgress from "@mui/material/CircularProgress";
@@ -17,6 +18,21 @@ import PlaybackBar from "./PlaybackBar";
 import TopBar, { type CompareMode } from "./TopBar";
 import TraceCharts from "./TraceCharts";
 import TrackMap, { type Car } from "./TrackMap";
+import ViewControls, { type View } from "./ViewControls";
+import type { CamMode } from "./Pov3D";
+
+// three.js is only downloaded when the 3D view is opened
+const Pov3D = dynamic(() => import("./Pov3D"), {
+  ssr: false,
+  loading: () => (
+    <Stack direction="row" spacing={1.5} sx={{ alignItems: "center", p: 3 }}>
+      <CircularProgress size={16} color="inherit" />
+      <Typography variant="body2" color="text.secondary">
+        Loading 3D view…
+      </Typography>
+    </Stack>
+  ),
+});
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -77,6 +93,9 @@ function RaceView({
   const [primaryTel, setPrimaryTel] = useState<LapTelemetry | null>(null);
   const [compareTel, setCompareTel] = useState<LapTelemetry | null>(null);
   const [continuous, setContinuous] = useState(true);
+  const [view, setView] = useState<View>("map");
+  const [cam, setCam] = useState<CamMode>("cockpit");
+  const [showLine, setShowLine] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const autoplay = useRef(false);
   const initialSeek = useRef(0);
@@ -101,6 +120,10 @@ function RaceView({
         if (qLap > 0) setLap(qLap);
         const qT = Number(q.get("t"));
         if (qT > 0) initialSeek.current = qT;
+        if (q.get("view") === "3d") setView("3d");
+        const qCam = q.get("cam");
+        if (qCam === "cockpit" || qCam === "tcam" || qCam === "chase") setCam(qCam);
+        if (q.get("line") === "1") setShowLine(true);
       },
       (e) => alive && setError(errorText(e)),
     );
@@ -337,7 +360,18 @@ function RaceView({
             elevation={1}
             sx={{ position: "relative", height: { xs: 460, lg: "auto" }, minHeight: { lg: 680 }, overflow: "hidden" }}
           >
-            {layout && <TrackMap layout={layout} clock={clock} primary={primary} compare={compare} />}
+            {layout && view === "map" && <TrackMap layout={layout} clock={clock} primary={primary} compare={compare} />}
+            {layout && view === "3d" && (
+              <Pov3D layout={layout} clock={clock} primary={primary} compare={compare} cam={cam} showLine={showLine} />
+            )}
+            <ViewControls
+              view={view}
+              onView={setView}
+              cam={cam}
+              onCam={setCam}
+              showLine={showLine}
+              onShowLine={setShowLine}
+            />
             {loadingWhat && (
               <Stack
                 direction="row"
@@ -346,8 +380,9 @@ function RaceView({
                 sx={{
                   alignItems: "center",
                   position: "absolute",
-                  top: 12,
+                  bottom: 12,
                   right: 14,
+                  zIndex: 2,
                   px: 1.5,
                   py: 1,
                   maxWidth: 380,

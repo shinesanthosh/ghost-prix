@@ -48,6 +48,12 @@ export type Layout = {
   step: number;
   x: number[];
   y: number[];
+  /** elevation of each point, metres above the lowest point */
+  z: number[];
+  /** track width in metres */
+  width: number;
+  /** estimated offset of the road's middle from the driven line (m, +ve = left) */
+  centre: number[];
   corners: Corner[];
   sectors: number[];
   reference: { driver: number; lap: number };

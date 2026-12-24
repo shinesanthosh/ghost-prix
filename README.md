@@ -42,7 +42,9 @@ The first time a race or driver is opened, the backend downloads it from OpenF1 
 
 The **Fastest lap** button in the top bar opens the quickest lap of the race, whoever set it. Turn **Compare** off to watch one driver alone; it remembers who you were comparing with.
 
-Links can open a view directly: `/?driver=VER&vs=NOR&lap=30&t=10` (`vs=none` for no comparison).
+**3D POV**: switch the map card from *Eagle eye* to *3D POV* to ride along in cockpit, T-cam or chase view. The compared driver appears as a see-through car (faded out when it's right next to you), and *Racing line* paints the driven line on the road in the phase colours, so braking zones show up ahead. The view leans and dips slightly with the g-forces.
+
+Links can open a view directly: `/?driver=VER&vs=NOR&lap=30&t=10` (`vs=none` for no comparison; add `view=3d`, `cam=cockpit|tcam|chase` and `line=1` for the 3D view).
 
 Keys: space play/pause · ← → skip 2 s · `,` `.` previous/next lap.
 
@@ -61,7 +63,9 @@ FastF1 was the first choice, but from version 3.10 it needs an F1TV subscription
 | Derived | braking/acceleration g (from the change in speed), cornering g (speed² × track curvature), the phase labels, the brake bar's strength (deceleration while the brake is on) |
 | Not available | brake pressure, steering, wheel speeds, ride height |
 
-The car is drawn on the track centre line at the distance it has covered (speed integrated over time), which gives smooth motion that 4 Hz positions can't. Every driver therefore follows the same line on the map. With only 4 Hz speed data, braking peaks read low (about −4 g against a real −5 g).
+The car is drawn on the track centre line at the distance it has covered (speed integrated over time), which gives smooth motion that 4 Hz positions can't. Every driver therefore follows the same line on the map.
+
+For the 3D view, elevation comes from the position data (about 12 m of height change at Monza). The official outline is the line cars actually drive, within about half a metre, not the middle of the road, so the **track edges in 3D are estimated**: the road is placed so the line runs wide on entry, clips the apex and runs wide on exit. Kerbs, barriers and floodlights are generic scenery, not a model of the real circuit. With only 4 Hz speed data, braking peaks read low (about −4 g against a real −5 g).
 
 Phases: **full throttle** (≥ 95%), **braking**, **trail braking** (braking while cornering above 1.2 g), **part throttle** (20–95%), **coasting** (off both pedals).
 
@@ -71,11 +75,14 @@ Phases: **full throttle** (≥ 95%), **braking**, **trail braking** (braking whi
 backend/app/
   main.py      FastAPI routes
   race.py      race, layout, laps, lap telemetry; track config (TRACKS)
-  physics.py   track centre line, distance, g-forces, phases
+  physics.py   track centre line, elevation, estimated edges, distance, g-forces, phases
+  config.py    settings from backend/.env
   openf1.py    HTTP client with disk cache and rate limiting
 frontend/src/
-  components/  ReplayApp (state), TrackMap, InputsPanel, ForcesPanel,
-               TraceCharts, LapTable, CornerTable, PlaybackBar, TopBar
+  app/api/     server-side proxy to the backend (adds the API key)
+  components/  ReplayApp (state), TrackMap (2D), Pov3D (three.js, lazy-loaded),
+               ViewControls, InputsPanel, ForcesPanel, TraceCharts, LapTable,
+               CornerTable, PlaybackBar, TopBar
   lib/         api client, playback clock, telemetry maths, Material theme
 ```
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 
 /**
  * The replay clock. Time is seconds since the start of the lap.
@@ -121,30 +121,46 @@ export function useFrame(clock: PlaybackClock, fn: (t: number) => void) {
   useEffect(() => clock.subscribeFrame((t) => ref.current(t)), [clock]);
 }
 
-/** The clock's time as React state, updated at most `hz` times a second. */
+/**
+ * The clock's time for React UI, updated at most `hz` times a second.
+ * Built on useSyncExternalStore so a component that mounts while the clock is
+ * moving (e.g. a lazily loaded view) still starts from the current time.
+ */
 export function useThrottledTime(clock: PlaybackClock, hz = 20) {
-  const [t, setT] = useState(clock.t);
-  useEffect(() => {
-    let last = 0;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const unsub = clock.subscribeFrame((now) => {
-      const wall = performance.now();
-      if (wall - last >= 1000 / hz) {
-        last = wall;
-        setT(now);
-      } else if (!timer) {
-        // make sure the final value of a burst (seek, pause) is shown
-        timer = setTimeout(() => {
-          timer = null;
-          last = performance.now();
-          setT(clock.t);
-        }, 1000 / hz);
-      }
-    });
-    return () => {
-      unsub();
-      if (timer) clearTimeout(timer);
-    };
-  }, [clock, hz]);
-  return t;
+  const store = useMemo(() => timeStore(clock, hz), [clock, hz]);
+  return useSyncExternalStore(store.subscribe, store.get, store.get);
+}
+
+/** An external store over the clock's time that notifies at most `hz` times a second. */
+function timeStore(clock: PlaybackClock, hz: number) {
+  let value = clock.t;
+  let last = 0;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  return {
+    subscribe(onChange: () => void) {
+      value = clock.t;
+      const unsub = clock.subscribeFrame((now) => {
+        const wall = performance.now();
+        if (wall - last >= 1000 / hz) {
+          last = wall;
+          value = now;
+          onChange();
+        } else if (!timer) {
+          // make sure the final value of a burst (seek, pause) is shown
+          timer = setTimeout(() => {
+            timer = null;
+            last = performance.now();
+            value = clock.t;
+            onChange();
+          }, 1000 / hz);
+        }
+      });
+      return () => {
+        unsub();
+        if (timer) clearTimeout(timer);
+        timer = null;
+      };
+    },
+    get: () => value,
+  };
 }
