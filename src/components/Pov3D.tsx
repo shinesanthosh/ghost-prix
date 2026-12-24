@@ -487,14 +487,18 @@ type World = {
 
 export default function Pov3D({ layout, clock, primary, compare, cam, showLine, fieldSize }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const sceneRef = useRef<HTMLDivElement>(null);
   const world = useRef<World | null>(null);
   const { w, h } = useSize(wrapRef);
 
   // renderer, scene, camera, lights
   useEffect(() => {
-    const canvas = canvasRef.current!;
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+    // A fresh canvas per renderer: reusing one hands the new renderer the old
+    // WebGL context with its upload state (flip-Y left on by the last texture),
+    // which breaks three.js's start-up texture uploads.
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer.domElement.style.display = "block";
+    sceneRef.current!.appendChild(renderer.domElement);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(SKY);
@@ -508,6 +512,9 @@ export default function Pov3D({ layout, clock, primary, compare, cam, showLine, 
     return () => {
       disposeTree(scene);
       renderer.dispose();
+      // free the GPU context now rather than whenever the canvas is collected
+      renderer.forceContextLoss();
+      renderer.domElement.remove();
       world.current = null;
     };
   }, []);
@@ -660,7 +667,7 @@ export default function Pov3D({ layout, clock, primary, compare, cam, showLine, 
 
   return (
     <Box ref={wrapRef} sx={{ position: "absolute", inset: 0 }}>
-      <canvas ref={canvasRef} style={{ width: "100%", height: "100%" }} />
+      <Box ref={sceneRef} sx={{ position: "absolute", inset: 0 }} />
       <Hud layout={layout} clock={clock} primary={primary} compare={compare} fieldSize={fieldSize} />
     </Box>
   );
